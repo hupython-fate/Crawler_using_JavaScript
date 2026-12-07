@@ -170,7 +170,7 @@ npm install -g pm2
 npm install -g pm2-windows-startup
 pm2 start ecosystem.config.js
 pm2 save
-pm2-windows-startup install
+pm2-startup install
 ```
 
 常用命令：
@@ -178,7 +178,7 @@ pm2-windows-startup install
 - `pm2 logs`：查看日志
 - `pm2 restart novel-spider`：重启
 
-> 开机自启动会写入 Windows 启动项，如需取消：`pm2-windows-startup uninstall`。
+> 开机自启动会写入 Windows 启动项，如需取消：`pm2-startup uninstall`。
 
 ---
 
