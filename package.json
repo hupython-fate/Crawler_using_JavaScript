@@ -1,0 +1,20 @@
+{
+  "name": "novel-spider",
+  "version": "0.1.0",
+  "description": "中国网络小说排行榜数据采集爬虫（只采公开榜单元数据，不采正文/章节）",
+  "main": "src/index.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/index.js",
+    "init-db": "node scripts/initDb.js"
+  },
+  "dependencies": {
+    "@fontpkg/source-han-sans": "^2.5.2",
+    "@fontsource/noto-sans-sc": "^5.3.2",
+    "express": "^4.21.2",
+    "fontkit": "^3.0.0",
+    "mysql2": "^3.11.5",
+    "node-cron": "^3.0.3",
+    "playwright": "^1.49.1"
+  }
+}

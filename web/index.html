@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小说排行榜采集爬虫</title>
+  <style>
+    :root {
+      --bg: #f5f6f8; --card: #ffffff; --border: #e3e6ea; --text: #1f2328;
+      --muted: #6b7280; --primary: #2563eb; --primary-dark: #1d4ed8;
+      --ok: #16a34a; --bad: #dc2626; --warn: #d97706;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Microsoft YaHei", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    header { background: var(--card); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+    header h1 { font-size: 18px; margin: 0; }
+    nav { display: flex; gap: 4px; }
+    nav button { border: none; background: transparent; padding: 8px 16px; cursor: pointer; font-size: 14px; border-radius: 6px; color: var(--muted); }
+    nav button.active { background: var(--primary); color: #fff; }
+    main { padding: 24px; max-width: 1200px; margin: 0 auto; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    button.btn { background: var(--primary); color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+    button.btn:hover { background: var(--primary-dark); }
+    button.btn.secondary { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    button.btn.danger { background: var(--bad); }
+    button.btn:disabled { opacity: .5; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: #fafbfc; color: var(--muted); font-weight: 600; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+    .tag.ok { background: #e7f6ec; color: var(--ok); }
+    .tag.bad { background: #fdeaea; color: var(--bad); }
+    .tag.warn { background: #fdf3e3; color: var(--warn); }
+    .tag.gray { background: #eef0f3; color: var(--muted); }
+    select, input[type=text], input[type=datetime-local] { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+    #logs { background: #0f172a; color: #d1fae5; font-family: Consolas, monospace; font-size: 12px; padding: 12px; border-radius: 6px; height: 480px; overflow-y: auto; white-space: pre-wrap; }
+    .empty { color: var(--muted); text-align: center; padding: 24px; }
+    .intro { max-width: 400px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+    .status-dot.on { background: var(--ok); } .status-dot.off { background: var(--bad); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📚 小说排行榜采集爬虫</h1>
+    <nav>
+      <button data-tab="overview" class="active">总览</button>
+      <button data-tab="crawl">采集</button>
+      <button data-tab="schedule">定时</button>
+      <button data-tab="logs">日志</button>
+      <button data-tab="history">历史数据</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- 总览 -->
+    <section id="tab-overview" class="tab active">
+      <div class="card">
+        <table>
+          <thead>
+            <tr><th>站点</th><th>榜单</th><th>登录</th><th>登录状态</th><th>最近采集</th><th>最近结果</th><th>操作</th></tr>
+          </thead>
+          <tbody id="site-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 采集 -->
+    <section id="tab-crawl" class="tab">
+      <div class="card">
+        <h3>手动采集</h3>
+        <div class="row">
+          <button class="btn" id="btn-crawl-all">全量采集</button>
+        </div>
+        <div class="row">
+          <select id="crawl-site"></select>
+          <select id="crawl-ranktype"></select>
+          <button class="btn secondary" id="btn-crawl-site">采集此站点</button>
+        </div>
+        <p style="color:var(--muted);font-size:13px">进度请到「日志」页查看。采集只取公开榜单的书名/作者/简介/名次/榜单性质，不含正文与章节。</p>
+      </div>
+    </section>
+
+    <!-- 定时 -->
+    <section id="tab-schedule" class="tab">
+      <div class="card">
+        <h3>定时采集</h3>
+        <div class="row">
+          <input type="text" id="schedule-expr" style="width:220px" placeholder="如 0 0 1 * *" />
+          <button class="btn" id="btn-schedule-set">应用</button>
+          <button class="btn danger" id="btn-schedule-stop">停止定时</button>
+        </div>
+        <p id="schedule-status" style="color:var(--muted);font-size:13px">加载中…</p>
+        <p style="color:var(--muted);font-size:13px">cron 格式：分 时 日 月 周。例「0 0 1 * *」= 每月 1 号 00:00；「0 2 * * *」= 每天 02:00。</p>
+      </div>
+    </section>
+
+    <!-- 日志 -->
+    <section id="tab-logs" class="tab">
+      <div class="card">
+        <div class="row">
+          <button class="btn secondary" id="btn-logs-clear">清空显示</button>
+          <span style="color:var(--muted);font-size:13px" id="logs-hint"></span>
+        </div>
+        <div id="logs"></div>
+      </div>
+    </section>
+
+    <!-- 历史数据 -->
+    <section id="tab-history" class="tab">
+      <div class="card">
+        <h3>已采集数据</h3>
+        <div class="row">
+          <select id="hist-site"><option value="">全部站点</option></select>
+          <select id="hist-ranktype"><option value="">全部榜单</option></select>
+          <input type="month" id="hist-from" />
+          <input type="month" id="hist-to" />
+          <button class="btn" id="btn-history-query">查询</button>
+        </div>
+        <div style="max-height:520px;overflow:auto">
+          <table>
+            <thead>
+              <tr><th>站点</th><th>榜单</th><th>名次</th><th>书名</th><th>作者</th><th>简介</th><th>爬取时间</th></tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (s) => document.querySelector(s);
+    const api = async (url, opts) => {
+      const r = await fetch(url, opts);
+      return r.json();
+    };
+
+    // Tab 切换
+    document.querySelectorAll('nav button').forEach((b) => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('nav button').forEach((x) => x.classList.remove('active'));
+        document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        $('#tab-' + b.dataset.tab).classList.add('active');
+        if (b.dataset.tab === 'history') loadHistory();
+      });
+    });
+
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    function statusTag(s) {
+      if (s === 'success') return '<span class="tag ok">成功</span>';
+      if (s === 'failed') return '<span class="tag bad">失败</span>';
+      if (s === 'need_login') return '<span class="tag warn">需登录</span>';
+      return '<span class="tag gray">未采集</span>';
+    }
+
+    // —— 总览 ——
+    async function loadSites() {
+      const res = await api('/api/sites');
+      if (!res.ok) return;
+      const tbody = $('#site-tbody');
+      tbody.innerHTML = res.data.map((s) => {
+        const loginTag = s.needLogin
+          ? (s.loggedIn ? '<span class="tag ok">已登录</span>' : '<span class="tag warn">未登录</span>')
+          : '<span class="tag gray">免登录</span>';
+        const loginBtn = s.needLogin
+          ? `<button class="btn secondary" onclick="startLogin('${s.name}')">${s.loginOpen ? '登录中…' : '去登录'}</button>
+             <button class="btn secondary" onclick="finishLogin('${s.name}')">完成登录</button>`
+          : '';
+        const toggle = s.enabled
+          ? `<button class="btn secondary" onclick="toggleSite('${s.name}',0)">停用</button>`
+          : `<button class="btn" onclick="toggleSite('${s.name}',1)">启用</button>`;
+        return `<tr>
+          <td>${esc(s.label)}</td>
+          <td>${esc(s.rankTypes.join('、'))}</td>
+          <td>${s.needLogin ? '需要' : '不需要'}</td>
+          <td>${loginTag}</td>
+          <td>${s.lastCrawlTime ? esc(String(s.lastCrawlTime).slice(0, 7)) : '-'}</td>
+          <td>${statusTag(s.lastStatus)}</td>
+          <td>${toggle} ${loginBtn}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="7" class="empty">暂无站点</td></tr>';
+    }
+
+    async function toggleSite(name, enabled) {
+      await api('/api/sites/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: name, enabled }) });
+      loadSites();
+    }
+
+    async function startLogin(name) {
+      const res = await api('/api/login/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: name }) });
+      alert(res.msg || '已发起');
+      loadSites();
+    }
+
+    async function finishLogin(name) {
+      const res = await api('/api/login/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site: name }) });
+      alert(res.msg || '已处理');
+      loadSites();
+    }
+    window.startLogin = startLogin; window.finishLogin = finishLogin; window.toggleSite = toggleSite;
+
+    // —— 采集 ——
+    async function loadCrawlForm() {
+      const res = await api('/api/sites');
+      const sel = $('#crawl-site');
+      sel.innerHTML = res.data.map((s) => `<option value="${s.name}">${esc(s.label)}</option>`).join('');
+      updateRankTypeSelect(res.data[0]);
+    }
+    function updateRankTypeSelect(site) {
+      const sel = $('#crawl-ranktype');
+      sel.innerHTML = `<option value="">全部榜单</option>` + (site ? site.rankTypes.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('') : '');
+    }
+    $('#crawl-site').addEventListener('change', async () => {
+      const name = $('#crawl-site').value;
+      const res = await api('/api/sites');
+      updateRankTypeSelect(res.data.find((s) => s.name === name));
+    });
+    $('#btn-crawl-all').addEventListener('click', async () => {
+      await api('/api/crawl', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+      alert('全量采集已启动，请到「日志」页查看进度');
+    });
+    $('#btn-crawl-site').addEventListener('click', async () => {
+      const site = $('#crawl-site').value;
+      const rankType = $('#crawl-ranktype').value;
+      await api('/api/crawl', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ site, rankType: rankType || null }) });
+      alert('采集已启动，请到「日志」页查看进度');
+    });
+
+    // —— 定时 ——
+    async function loadSchedule() {
+      const res = await api('/api/schedule');
+      if (res.ok) {
+        $('#schedule-status').textContent = res.data.running ? `当前定时：${res.data.expr}（运行中）` : '当前未启用定时';
+        $('#schedule-expr').value = res.data.expr || '';
+      }
+    }
+    $('#btn-schedule-set').addEventListener('click', async () => {
+      const expr = $('#schedule-expr').value.trim();
+      const res = await api('/api/schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expr }) });
+      alert(res.msg || '已更新');
+      loadSchedule();
+    });
+    $('#btn-schedule-stop').addEventListener('click', async () => {
+      await api('/api/schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expr: '' }) });
+      alert('定时任务已停止');
+      loadSchedule();
+    });
+
+    // —— 日志 ——
+    let logCursor = 0;
+    async function loadLogs() {
+      const res = await api('/api/logs?after=' + logCursor);
+      if (!res.ok) return;
+      const lines = res.data;
+      if (lines.length) {
+        const el = $('#logs');
+        el.innerHTML += lines.map((l) => `[${esc(l.time)}] ${esc(l.msg)}`).join('\n') + '\n';
+        el.scrollTop = el.scrollHeight;
+        logCursor = lines[lines.length - 1].i + 1;
+      }
+    }
+    $('#btn-logs-clear').addEventListener('click', () => { $('#logs').innerHTML = ''; });
+
+    // —— 历史数据 ——
+    async function loadHistoryMeta() {
+      const res = await api('/api/meta');
+      if (!res.ok) return;
+      const siteSel = $('#hist-site');
+      const typeSel = $('#hist-ranktype');
+      siteSel.innerHTML = '<option value="">全部站点</option>' + res.data.siteNames.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+      typeSel.innerHTML = '<option value="">全部榜单</option>' + res.data.rankTypes.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    }
+    async function loadHistory() {
+      const q = new URLSearchParams();
+      if ($('#hist-site').value) q.set('site', $('#hist-site').value);
+      if ($('#hist-ranktype').value) q.set('rankType', $('#hist-ranktype').value);
+      if ($('#hist-from').value) q.set('from', $('#hist-from').value + '-01 00:00:00');
+      if ($('#hist-to').value) q.set('to', $('#hist-to').value + '-31 23:59:59');
+      q.set('limit', '500');
+      const res = await api('/api/rankings?' + q.toString());
+      const tbody = $('#history-tbody');
+      if (!res.ok) { tbody.innerHTML = '<tr><td colspan="7" class="empty">加载失败</td></tr>'; return; }
+      tbody.innerHTML = res.data.map((r) => `<tr>
+        <td>${esc(r.site_name)}</td><td>${esc(r.rank_type)}</td><td>${r.rank_no}</td>
+        <td>${esc(r.book_name)}</td><td>${esc(r.author_name)}</td>
+        <td class="intro">${esc(r.intro)}</td><td>${esc((r.crawl_time || '').slice(0, 7))}</td>
+      </tr>`).join('') || '<tr><td colspan="7" class="empty">暂无数据</td></tr>';
+    }
+    $('#btn-history-query').addEventListener('click', loadHistory);
+
+    // 初始化
+    loadSites(); loadCrawlForm(); loadSchedule(); loadHistoryMeta();
+    setInterval(loadSites, 5000);
+    setInterval(loadLogs, 2000);
+  </script>
+</body>
+</html>
